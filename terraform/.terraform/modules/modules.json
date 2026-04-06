@@ -1,0 +1,1 @@
+{"Modules":[{"Key":"","Source":"","Dir":"."},{"Key":"vpc_eu","Source":"./modules/vpc","Dir":"modules/vpc"},{"Key":"vpc_us","Source":"./modules/vpc","Dir":"modules/vpc"}]}

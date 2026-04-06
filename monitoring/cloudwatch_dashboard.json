@@ -1,0 +1,109 @@
+{
+  "widgets": [
+    {
+      "type": "metric",
+      "x": 0, "y": 0, "width": 12, "height": 6,
+      "properties": {
+        "title": "DynamoDB Replication Latency — US → EU",
+        "view": "timeSeries",
+        "region": "us-east-1",
+        "metrics": [
+          ["AWS/DynamoDB", "ReplicationLatency", "TableName", "logi-hardware-profiles", "ReceivingRegion", "eu-central-1",
+            { "stat": "Average", "period": 60, "label": "Avg Replication Latency (ms)" }],
+          ["AWS/DynamoDB", "ReplicationLatency", "TableName", "logi-hardware-profiles", "ReceivingRegion", "eu-central-1",
+            { "stat": "p99", "period": 60, "label": "p99 Replication Latency (ms)" }]
+        ],
+        "yAxis": { "left": { "label": "Milliseconds", "min": 0 } }
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12, "y": 0, "width": 12, "height": 6,
+      "properties": {
+        "title": "DynamoDB Replication Latency — EU → US",
+        "view": "timeSeries",
+        "region": "eu-central-1",
+        "metrics": [
+          ["AWS/DynamoDB", "ReplicationLatency", "TableName", "logi-hardware-profiles", "ReceivingRegion", "us-east-1",
+            { "stat": "Average", "period": 60, "label": "Avg Replication Latency (ms)" }],
+          ["AWS/DynamoDB", "ReplicationLatency", "TableName", "logi-hardware-profiles", "ReceivingRegion", "us-east-1",
+            { "stat": "p99", "period": 60, "label": "p99 Replication Latency (ms)" }]
+        ],
+        "yAxis": { "left": { "label": "Milliseconds", "min": 0 } }
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0, "y": 6, "width": 12, "height": 6,
+      "properties": {
+        "title": "Lambda Request Latency — US (geo_router)",
+        "view": "timeSeries",
+        "region": "us-east-1",
+        "metrics": [
+          ["AWS/Lambda", "Duration", "FunctionName", "logi-geo-router",
+            { "stat": "Average", "period": 60, "label": "Avg Duration (ms)" }],
+          ["AWS/Lambda", "Duration", "FunctionName", "logi-geo-router",
+            { "stat": "p99", "period": 60, "label": "p99 Duration (ms)" }]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12, "y": 6, "width": 12, "height": 6,
+      "properties": {
+        "title": "Lambda Request Latency — EU (geo_router)",
+        "view": "timeSeries",
+        "region": "eu-central-1",
+        "metrics": [
+          ["AWS/Lambda", "Duration", "FunctionName", "logi-geo-router",
+            { "stat": "Average", "period": 60, "label": "Avg Duration (ms)" }],
+          ["AWS/Lambda", "Duration", "FunctionName", "logi-geo-router",
+            { "stat": "p99", "period": 60, "label": "p99 Duration (ms)" }]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0, "y": 12, "width": 12, "height": 6,
+      "properties": {
+        "title": "DynamoDB Error Rates",
+        "view": "timeSeries",
+        "region": "us-east-1",
+        "metrics": [
+          ["AWS/DynamoDB", "SystemErrors", "TableName", "logi-hardware-profiles",
+            { "stat": "Sum", "period": 60, "label": "System Errors (US)" }],
+          ["AWS/DynamoDB", "UserErrors", "TableName", "logi-hardware-profiles",
+            { "stat": "Sum", "period": 60, "label": "User Errors (US)" }]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12, "y": 12, "width": 12, "height": 6,
+      "properties": {
+        "title": "Lambda Error Rates — Both Regions",
+        "view": "timeSeries",
+        "region": "us-east-1",
+        "metrics": [
+          ["AWS/Lambda", "Errors", "FunctionName", "logi-geo-router",
+            { "stat": "Sum", "period": 60, "label": "Errors US", "region": "us-east-1" }],
+          ["AWS/Lambda", "Errors", "FunctionName", "logi-geo-router",
+            { "stat": "Sum", "period": 60, "label": "Errors EU", "region": "eu-central-1" }],
+          ["AWS/Lambda", "Throttles", "FunctionName", "logi-geo-router",
+            { "stat": "Sum", "period": 60, "label": "Throttles US", "region": "us-east-1" }]
+        ]
+      }
+    },
+    {
+      "type": "alarm",
+      "x": 0, "y": 18, "width": 24, "height": 4,
+      "properties": {
+        "title": "Active Alarms",
+        "alarms": [
+          "arn:aws:cloudwatch:us-east-1:ACCOUNT_ID:alarm:logi-replication-latency-high",
+          "arn:aws:cloudwatch:eu-central-1:ACCOUNT_ID:alarm:logi-replication-latency-high"
+        ]
+      }
+    }
+  ]
+}
