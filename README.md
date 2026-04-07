@@ -50,6 +50,60 @@ graph TD
     end
 ```
 
+### **ASCII Architecture Overview**
+```text
+                                  +-----------------------+
+                                  |    Global Edge        |
+                                  |    (Route 53)         |
+                                  +-----------+-----------+
+                                              |
+                                     [ Geolocation DNS ]
+                                              v
+      +---------------------------------------+---------------------------------------+
+      |                               Regional Endpoint                               |
+      |                            (us-east-1 / eu-central-1)                         |
+      +---------------------------------------+---------------------------------------+
+                                              |
+                                              v
+      +---------------------------------------+---------------------------------------+
+      |                           Geo-Router Lambda (WAF/Auth)                        |
+      |  +-----------------------+    +-----------------------+    +---------------+  |
+      |  | Fetch HMAC Secret Key |<---| AWS Secrets Manager   |    | Verify Logi ID |  |
+      |  +-----------------------+    +-----------------------+    +---------------+  |
+      +---------------------------------------+---------------------------------------+
+                                              |
+                                              v
+                              +---------------+---------------+
+                              |      Compliance Logic         |
+                              +---------------+---------------+
+                                      |               |
+                         [ Misrouted ]|               |[ Compliant ]
+                                      v               v
+                        +-------------+-----+   +-----+-------------+
+                        |  307 Redirect to  |   |    Sync Profile   |
+                        |  Correct Region   |   |       Lambda      |
+                        +-------------------+   +-----+-------------+
+                                                      |
+                                                      v
+      +---------------------------------------+---------------------------------------+
+      |                              Data Storage Layer                               |
+      +-------+-----------------------+-----------------------+-----------------------+
+              |                       |                       |                       |
+      [ Enterprise ]          [ Standard User ]        [ Sovereign User ]      [ Offline/Fail ]
+              v                       v                       v                       v
+      +-------+-------+       +-------+-------+       +-------+-------+       +-------+-------+
+      | Privacy Filter|       | DynamoDB      |       | Regional      |       | SQS Failover  |
+      | (Redact Macros)       | Global Table  |       | Sovereign Silo|       | Sync Queue    |
+      +---------------+       +-------+-------+       +---------------+       +---------------+
+                                      ^
+                                      | [ Bi-directional Replication ]
+                                      v
+                              +-------+-------+
+                              | DynamoDB      |
+                              | (Other Region)|
+                              +---------------+
+```
+
 ### **A. Multi-Region Edge Routing**
 The system is deployed across `us-east-1` and `eu-central-1`. 
 *   **Geolocation Routing:** Uses AWS Route 53 to direct traffic to the nearest regional endpoint.
