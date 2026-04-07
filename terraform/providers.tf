@@ -1,5 +1,14 @@
 terraform {
   required_version = ">= 1.5"
+
+  backend "s3" {
+    bucket         = "logi-sync-tf-state"
+    key            = "global/s3/terraform.tfstate"
+    region         = "us-east-1"
+    dynamodb_table = "logi-sync-tflocks"
+    encrypt        = true
+  }
+
   required_providers {
     aws = {
       source  = "hashicorp/aws"

@@ -16,6 +16,17 @@ module "vpc_eu" {
   providers = { aws = aws.eu_central }
 }
 
+# HMAC Secret Management
+resource "aws_secretsmanager_secret" "hmac_key" {
+  name        = "logi-sync-hmac-key"
+  description = "Secret key for Zero-Trust HMAC verification"
+}
+
+resource "aws_secretsmanager_secret_version" "hmac_key_val" {
+  secret_id     = aws_secretsmanager_secret.hmac_key.id
+  secret_string = "CHANGE_ME_IN_PRODUCTION" # Placeholder
+}
+
 # IAM role for Lambda (least-privilege)
 resource "aws_iam_role" "lambda_exec" {
   name = "logi-lambda-exec"
@@ -43,8 +54,13 @@ resource "aws_iam_role_policy" "lambda_policy" {
       },
       {
         Effect   = "Allow"
-        Action   = ["dynamodb:PutItem", "dynamodb:GetItem", "dynamodb:UpdateItem"]
-        Resource = "arn:aws:dynamodb:*:*:table/logi-hardware-profiles"
+        Action   = ["dynamodb:PutItem", "dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:ConditionCheckItem"]
+        Resource = "arn:aws:dynamodb:*:*:table/logi-*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = [aws_secretsmanager_secret.hmac_key.arn]
       }
     ]
   })

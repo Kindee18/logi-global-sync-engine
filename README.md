@@ -1,209 +1,92 @@
-# Logi-Global Sync Engine
+# Logi-Global Sync Engine: Architectural Showcase
 
-Geo-aware, GDPR-compliant, low-latency hardware profile synchronization system spanning `us-east-1` and `eu-central-1`.
-
----
-
-## Architecture
-
-```
-User Request
-    │
-    ▼
-Route 53 (Geolocation Routing)
-    ├── EU continent  ──► eu-central-1 endpoint
-    ├── NA continent  ──► us-east-1 endpoint
-    └── Default       ──► us-east-1 endpoint
-    │
-    ▼
-Lambda: geo_router.py
-    ├── Reads CloudFront-Viewer-Country header
-    ├── Classifies EU / US residency
-    ├── If misrouted (e.g. VPN) → 307 redirect + compliance log
-    └── Attaches residency_context for downstream writes
-    │
-    ▼
-DynamoDB Global Table: logi-hardware-profiles
-    ├── Write in correct home region (EU → Frankfurt, US → Virginia)
-    └── Automatic bidirectional replication (~100–500ms typical)
-    │
-    ▼
-CloudWatch Dashboard
-    ├── US→EU replication latency (avg + p99)
-    ├── EU→US replication latency (avg + p99)
-    ├── Lambda duration per region
-    └── Error rates + active alarms
-```
+**A Geo-aware, GDPR-compliant, Zero-Trust Peripheral Synchronization Framework.**
 
 ---
 
-## Repository Structure
+## 📑 1. The Logitech Challenge: Problem vs. Solution
 
-```
-logi-global-sync-engine/
-├── terraform/
-│   ├── providers.tf              # Aliased AWS providers (us-east-1, eu-central-1)
-│   ├── main.tf                   # VPC modules + IAM
-│   ├── modules/vpc/main.tf       # Reusable VPC module
-│   ├── dynamodb-global/main.tf   # Global Table definition
-│   └── route53/main.tf           # Geolocation DNS + health checks
-├── lambda/
-│   └── geo_router.py             # Country detection + compliance redirect
-├── monitoring/
-│   └── cloudwatch_dashboard.json # Side-by-side replication latency dashboard
-└── README.md
-```
+This project is a high-fidelity simulation of a global synchronization backend for hardware peripherals (**G HUB**, **Logi Options+**). It addresses four critical business challenges:
+
+| **Business Challenge** | **Technical Solution** | **User Impact** |
+| :--- | :--- | :--- |
+| **Data Residency (GDPR):** Users travel globally, but data laws (EU/CH vs US) require strict physical residency. | **Geo-aware Edge Routing:** 307-Redirects ensure data is always processed in the legally compliant region. | Seamless global roaming for pro-gamers without legal risk for Logitech. |
+| **The "Settings Reset" Bug:** Syncing across multiple PCs often causes race conditions where new settings are overwritten by old ones. | **Optimistic Locking:** Version-check logic in DynamoDB prevents accidental overwrites during concurrent syncs. | Users never lose their custom DPI or Lighting profiles when switching machines. |
+| **Enterprise Security (Shadow IT):** Corporate IT blocks sync tools because macros can contain passwords/secrets. | **Enterprise Privacy Filter:** Automatically redacts the `macros` field for corporate IDs while allowing lighting/DPI sync. | Safe, IT-approved usage of Logitech hardware in professional corporate environments. |
+| **Unstable Connectivity:** Hardware is often used in offline or high-latency environments (LAN parties/Tournaments). | **Failover Sync Queue:** Local-first queuing with automated background "replay" once connectivity is restored. | Zero-loss sync experience even in the most demanding network environments. |
 
 ---
 
-## Phase 1 — Multi-Region Infrastructure
+## 🏗️ 2. System Architecture Deep-Dive
 
-Two identical VPCs deployed via a reusable module, instantiated with aliased providers:
+### **A. Multi-Region Edge Routing**
+The system is deployed across `us-east-1` and `eu-central-1`. 
+*   **Geolocation Routing:** Uses AWS Route 53 to direct traffic to the nearest regional endpoint.
+*   **The Compliance Gatekeeper (`geo_router.py`):** Every request is inspected for its country of origin. If a user is "misrouted," the router issues a **307 Temporary Redirect**.
 
-| Region        | CIDR         | AZs          |
-|---------------|--------------|--------------|
-| us-east-1     | 10.0.0.0/16  | us-east-1a/b |
-| eu-central-1  | 10.1.0.0/16  | eu-central-1a/b |
+### **B. Data Residency & Sovereignty**
+*   **Global Tables:** Standard user profiles are replicated globally for low-latency access.
+*   **Sovereign Silos:** For high-compliance users (`SOVEREIGN` status), data is stored in **Regional-Only Tables** that never cross borders, providing 100% data sovereignty.
 
-Each VPC includes: 2 public subnets, internet gateway, route table, and an app security group (443 ingress only).
-
----
-
-## Phase 2 — DynamoDB Global Table
-
-**Table:** `logi-hardware-profiles`  
-**Keys:** `user_id` (PK) + `profile_id` (SK)  
-**GSI:** `residency-index` on `data_residency` (EU | US)
-
-**Item schema:**
-```json
-{
-  "user_id":        "usr_abc123",
-  "profile_id":     "profile_001",
-  "data_residency": "EU",
-  "macros":         { "key1": "action1" },
-  "lighting":       { "zone": "red", "brightness": 80 },
-  "settings":       { "dpi": 1600, "polling_rate": 1000 },
-  "updated_at":     "2026-04-06T00:00:00Z"
-}
-```
-
-**Replication flow:**
-1. EU user write hits Frankfurt replica → DynamoDB streams capture the change
-2. Global Table engine replicates to Virginia within ~100–500ms
-3. Conflict resolution: last-writer-wins (DynamoDB default)
-4. `data_residency` attribute is application-enforced — EU writes always originate in Frankfurt
+### **C. Secure Infrastructure Management**
+*   **Terraform Remote State:** Uses an S3 backend with DynamoDB locking to ensure consistent and safe infrastructure deployments.
+*   **AWS Secrets Manager Integration:** Cryptographic keys are dynamically fetched at runtime, ensuring no hardcoded secrets exist in the codebase.
 
 ---
 
-## Phase 3 — Geo-Intelligent Router
+## 🌟 3. Advanced Feature Set
 
-**Route 53** routes by continent. **Lambda** enforces compliance:
-
-- Reads `CloudFront-Viewer-Country` header (set by CloudFront)
-- EU countries (all 30 EEA members) → must be served from `eu-central-1`
-- If request lands in wrong region (VPN bypass): logs `COMPLIANCE_MISROUTE` + returns HTTP 307 to correct endpoint
-- Passes `residency_context` to downstream services for correct DynamoDB write region
+### **I. Zero-Trust Security Posture**
+*   **Logi ID SSO:** Unified identity simulation requiring Bearer tokens.
+*   **HMAC Signing:** Every request is signed with an `X-Logi-Signature` (SHA256 HMAC of the token). This ensures that requests originate from verified Logitech hardware and have not been tampered with.
+*   **Secrets-Backed Verification:** The signature is verified using a high-entropy secret key managed by **AWS Secrets Manager**.
 
 ---
 
-## Phase 4 — CloudWatch Dashboard
-
-Dashboard: `logi-global-sync-dashboard`
-
-| Widget | Metric | Purpose |
-|--------|--------|---------|
-| US→EU Replication | `DynamoDB/ReplicationLatency` (ReceivingRegion=eu-central-1) | Prove EU data freshness |
-| EU→US Replication | `DynamoDB/ReplicationLatency` (ReceivingRegion=us-east-1) | Prove US data freshness |
-| Lambda Duration US | `Lambda/Duration` p99 | Request latency Virginia |
-| Lambda Duration EU | `Lambda/Duration` p99 | Request latency Frankfurt |
-| Error Rates | `DynamoDB/SystemErrors`, `Lambda/Errors` | Reliability signal |
-| Alarm Panel | CloudWatch Alarms | Operational awareness |
+## 🚀 4. CI/CD Pipeline
+The project includes a comprehensive automation suite via **GitHub Actions**:
+*   **Quality Gate:** Automated `flake8` linting and `Bandit` security scanning.
+*   **Infrastructure CI:** `Terraform fmt` and `validate` ensure IaC consistency.
+*   **Functional Testing:** Cross-region integration tests running against **Moto** simulations.
+*   **Deployment CD:** Automated packaging of Lambda artifacts and S3-backed deployments.
 
 ---
 
-## Deployment Workflow
+## 📊 5. Observability & LIGHTSYNC
+The system treats "Style" as a metric.
+*   **LIGHTSYNC Metrics:** Emits real-time data on user aesthetics (Brightness, Color Mode) to CloudWatch.
+*   **Operational Dashboards:** Tracks p99 latency, compliance redirect rates, and conflict frequency (409 errors) to proactively identify syncing loops.
 
-### Prerequisites
-- AWS CLI configured with credentials for both regions
-- Terraform >= 1.5
-- A registered domain in Route 53
+---
 
-### Steps
+## 🛠️ 6. Operational Playbook: See it in Action
 
-**1. Initialize Terraform**
+To demonstrate the system's maturity, we have provided an **Offline Integration Harness** that allows for full verification without AWS costs.
+
+### **Step 1: Environment Setup**
 ```bash
-cd terraform
-terraform init
+cd tests/local-dev
+docker-compose up -d  # Launches Local DynamoDB
 ```
 
-**2. Deploy VPCs + IAM (both regions)**
+### **Step 2: Start the API Simulator**
+The API Simulator mimics AWS API Gateway and handles the "Logi ID" and "Zero-Trust" verification.
 ```bash
-terraform apply -target=module.vpc_us -target=module.vpc_eu -target=aws_iam_role.lambda_exec
+python3 local_api.py
 ```
 
-**3. Deploy DynamoDB Global Table**
+### **Step 3: Run the Master Verification Suite**
+This script performs a full end-to-end battery of tests covering every feature.
 ```bash
-cd dynamodb-global
-terraform init && terraform apply
-```
-
-**4. Configure DNS routing**
-```bash
-cd ../route53
-terraform apply \
-  -var="domain_name=logi-sync.example.com" \
-  -var="us_endpoint=us.api.logi-sync.example.com" \
-  -var="eu_endpoint=eu.api.logi-sync.example.com"
-```
-
-**5. Deploy Lambda (both regions)**
-```bash
-# Package
-zip geo_router.zip lambda/geo_router.py
-
-# Deploy to us-east-1
-aws lambda create-function \
-  --function-name logi-geo-router \
-  --runtime python3.12 \
-  --handler geo_router.lambda_handler \
-  --role <lambda_role_arn> \
-  --zip-file fileb://geo_router.zip \
-  --environment "Variables={EU_ENDPOINT=https://eu.api.logi-sync.example.com,US_ENDPOINT=https://us.api.logi-sync.example.com}" \
-  --region us-east-1
-
-# Deploy to eu-central-1 (same command, different region)
-aws lambda create-function ... --region eu-central-1
-```
-
-**6. Create CloudWatch Dashboard**
-```bash
-aws cloudwatch put-dashboard \
-  --dashboard-name logi-global-sync-dashboard \
-  --dashboard-body file://monitoring/cloudwatch_dashboard.json \
-  --region us-east-1
-```
-
-**7. Observe replication metrics**
-```bash
-aws cloudwatch get-metric-statistics \
-  --namespace AWS/DynamoDB \
-  --metric-name ReplicationLatency \
-  --dimensions Name=TableName,Value=logi-hardware-profiles Name=ReceivingRegion,Value=eu-central-1 \
-  --start-time $(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ) \
-  --end-time $(date -u +%Y-%m-%dT%H:%M:%SZ) \
-  --period 60 \
-  --statistics Average \
-  --region us-east-1
+python3 verify_all.py
 ```
 
 ---
 
-## Engineering Standards
-
-- **Least-privilege IAM** — Lambda role scoped to single table, specific actions only
-- **GDPR enforcement** — EU writes always originate in Frankfurt; misroutes are blocked and logged
-- **High availability** — Route 53 health checks with automatic failover on both endpoints
-- **Encryption** — DynamoDB server-side encryption enabled; PITR enabled for recovery
-- **Observability** — p99 latency tracked per region; compliance events logged to CloudWatch Logs
-- **Modular Terraform** — VPC logic in reusable module; instantiated per region via aliased providers
+## 🛠️ 7. Technical Stack
+- **Compute:** AWS Lambda (Python 3.12)
+- **Database:** DynamoDB (Global Tables & Regional Silos)
+- **IAC:** Terraform (S3 Backend + Remote State)
+- **Security:** AWS Secrets Manager, HMAC-SHA256, Bandit
+- **Testing:** Moto, Flask, Docker, Pytest
+- **CI/CD:** GitHub Actions

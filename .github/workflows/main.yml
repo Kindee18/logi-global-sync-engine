@@ -1,0 +1,133 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      deploy_env:
+        description: 'Environment to deploy to'
+        required: true
+        default: 'staging'
+
+jobs:
+  quality-and-security:
+    name: Quality & Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Lint with flake8
+        run: |
+          flake8 lambda/ --count --select=E9,F63,F7,F82 --show-source --statistics
+          flake8 lambda/ --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+
+      - name: Security scan with Bandit
+        run: |
+          bandit -r lambda/ -ll
+
+  infrastructure-validation:
+    name: Terraform Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.5.7
+
+      - name: Terraform Init & Validate
+        run: |
+          cd terraform
+          terraform init -backend=false
+          terraform fmt -check
+          terraform validate
+
+  functional-testing:
+    name: Integration Tests (Moto)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Integration Tests
+        run: |
+          export PYTHONPATH=$PYTHONPATH:$(pwd)/lambda
+          pytest tests/local-dev/test_integration.py -v
+
+  package-and-release:
+    name: Package & Artifacts
+    needs: [quality-and-security, infrastructure-validation, functional-testing]
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package Lambdas
+        run: |
+          mkdir -p artifacts
+          cd lambda
+          zip -r ../artifacts/geo_router.zip geo_router.py
+          zip -r ../artifacts/sync_profile.zip sync_profile.py
+          zip -r ../artifacts/sync_desk.zip sync_desk.py
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lambda-packages
+          path: artifacts/*.zip
+
+  deploy:
+    name: Deploy to AWS
+    needs: [package-and-release]
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: lambda-packages
+          path: artifacts
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Terraform Apply
+        run: |
+          cd terraform
+          terraform init
+          terraform apply -auto-approve
+
+      - name: Update Lambda Code
+        run: |
+          aws lambda update-function-code --function-name geo-router-lambda --zip-file fileb://artifacts/geo_router.zip
+          aws lambda update-function-code --function-name sync-profile-lambda --zip-file fileb://artifacts/sync_profile.zip

@@ -145,6 +145,89 @@ print('  PASS')
 "
 
 echo ""
+echo "==> [9] Invoking Lambda — UK user (GB) in US region (expect 307)..."
+awslocal lambda invoke \
+  --function-name "$FUNCTION" \
+  --payload '{"headers": {"CloudFront-Viewer-Country": "GB"}}' \
+  --region "$REGION" \
+  /tmp/lambda_out_gb.json > /dev/null
+python3 -c "
+import json
+r = json.load(open('/tmp/lambda_out_gb.json'))
+print(f'  statusCode: {r[\"statusCode\"]}')
+assert r['statusCode'] == 307, 'Expected 307 for GB user in US region'
+print('  PASS')
+"
+
+echo ""
+echo "==> [10] Invoking Lambda — Swiss user (CH) in US region (expect 307)..."
+awslocal lambda invoke \
+  --function-name "$FUNCTION" \
+  --payload '{"headers": {"CloudFront-Viewer-Country": "CH"}}' \
+  --region "$REGION" \
+  /tmp/lambda_out_ch.json > /dev/null
+python3 -c "
+import json
+r = json.load(open('/tmp/lambda_out_ch.json'))
+print(f'  statusCode: {r[\"statusCode\"]}')
+assert r['statusCode'] == 307, 'Expected 307 for CH user in US region'
+print('  PASS')
+"
+
+echo ""
+echo "==> [11] Deploying Lambda (sync_profile)..."
+cd "$(dirname "$0")/../lambda"
+zip -q sync_profile.zip sync_profile.py
+awslocal lambda create-function \
+  --function-name "logi-sync-profile" \
+  --runtime python3.12 \
+  --handler sync_profile.lambda_handler \
+  --role arn:aws:iam::000000000000:role/lambda-role \
+  --zip-file fileb://sync_profile.zip \
+  --environment "Variables={DYNAMODB_TABLE=$TABLE}" \
+  --region "$REGION"
+echo "sync_profile deployed."
+
+echo ""
+echo "==> [12] Invoking sync_profile Lambda..."
+awslocal lambda invoke \
+  --function-name "logi-sync-profile" \
+  --payload '{
+    "residency_context": {"data_residency": "EU", "write_region": "us-east-1"},
+    "body": {
+      "user_id": "usr_gb_123",
+      "profile_id": "profile_999",
+      "macros": {"key1": "macro_gb"},
+      "lighting": {"zone": "green", "brightness": 100},
+      "settings": {"dpi": 2400, "polling_rate": 1000}
+    }
+  }' \
+  --region "$REGION" \
+  /tmp/sync_profile_out.json > /dev/null
+python3 -c "
+import json
+r = json.load(open('/tmp/sync_profile_out.json'))
+print(f'  statusCode: {r[\"statusCode\"]}')
+assert r['statusCode'] == 200, 'Expected 200 for sync_profile invocation'
+print('  PASS')
+"
+
+echo ""
+echo "==> [13] Verifying sync_profile write in DynamoDB..."
+awslocal dynamodb get-item \
+  --table-name "$TABLE" \
+  --key '{"user_id": {"S": "usr_gb_123"}, "profile_id": {"S": "profile_999"}}' \
+  --region "$REGION" | python3 -c "
+import json, sys
+data = json.load(sys.stdin)
+assert 'Item' in data, 'Profile not found in DynamoDB'
+item = data['Item']
+print(f'  user_id:        {item[\"user_id\"][\"S\"]}')
+print(f'  data_residency: {item[\"data_residency\"][\"S\"]}')
+print(f'  PASS')
+"
+
+echo ""
 echo "==> All tests passed."
 echo ""
 echo "NOTE: Cross-region DynamoDB replication and Route 53 geolocation"
