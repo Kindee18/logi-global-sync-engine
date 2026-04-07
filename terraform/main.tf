@@ -67,5 +67,5 @@ resource "aws_iam_role_policy" "lambda_policy" {
 }
 
 output "lambda_role_arn" { value = aws_iam_role.lambda_exec.arn }
-output "vpc_us_id"       { value = module.vpc_us.vpc_id }
-output "vpc_eu_id"       { value = module.vpc_eu.vpc_id }
+output "vpc_us_id" { value = module.vpc_us.vpc_id }
+output "vpc_eu_id" { value = module.vpc_eu.vpc_id }
