@@ -19,6 +19,37 @@ This project is a high-fidelity simulation of a global synchronization backend f
 
 ## 🏗️ 2. System Architecture Deep-Dive
 
+```mermaid
+graph TD
+    subgraph "Global Edge (Route 53)"
+        DNS[User Request] -->|Geolocation| R53{Route 53}
+    end
+
+    subgraph "Regional Endpoint (US / EU)"
+        R53 -->|HTTPS| GR[Geo-Router Lambda]
+        GR -->|1. Fetch HMAC Key| SM[(AWS Secrets Manager)]
+        GR -->|2. Verify Logi ID| SSO[SSO Simulation]
+        GR -->|3. Check Residency| COMP{Compliance Logic}
+    end
+
+    COMP -->|Misrouted| REDIR[307 Redirect to Correct Region]
+    COMP -->|Compliant| SYNC[Sync Profile Lambda]
+
+    subgraph "Data Storage Layer"
+        SYNC -->|Enterprise| PRIV[Privacy Filter: Redact Macros]
+        SYNC -->|Standard User| GDB[(DynamoDB Global Table)]
+        SYNC -->|Sovereign User| SDB[(Regional Sovereign Silo)]
+        SYNC -->|Offline/Fail| Q[SQS Failover Queue]
+    end
+
+    GDB <-->|Bidirectional Replication| GDB_EU[(DynamoDB Global Table - EU)]
+    
+    subgraph "Observability"
+        SYNC --> CW[CloudWatch Metrics]
+        CW --> DASH[LIGHTSYNC Dashboard]
+    end
+```
+
 ### **A. Multi-Region Edge Routing**
 The system is deployed across `us-east-1` and `eu-central-1`. 
 *   **Geolocation Routing:** Uses AWS Route 53 to direct traffic to the nearest regional endpoint.
